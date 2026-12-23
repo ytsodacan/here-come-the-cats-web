@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<title>Here Come The Cats</title>
+<style>
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { background: #000; color: #fff; overflow: hidden; touch-action: none; }
+#canvas { display: block; outline: none; }
+#loading {
+	position: fixed; inset: 0; z-index: 1; background: #000;
+	display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+	font: bold 18px "Courier New", monospace; text-align: center;
+}
+#loading.ready { cursor: pointer; }
+#cat { width: 136px; height: 100px; image-rendering: pixelated; animation: bob 0.67s steps(2) infinite alternate; }
+#bar { width: min(320px, 70vw); height: 14px; border: 3px solid #fff; padding: 3px; }
+#fill { width: 0; height: 100%; background: linear-gradient(90deg, #ff69b4, #ffc83d); }
+#label { min-height: 1.3em; max-width: 80vw; white-space: pre-line; }
+#loading.ready #label { animation: blink 1s steps(2, jump-none) infinite; }
+#loading.failed #cat { animation: none; }
+#credit { position: absolute; right: 12px; bottom: 10px; font-size: 13px; font-weight: normal; color: #999; }
+@keyframes bob { to { transform: translateY(-10px); } }
+@keyframes blink { 50% { opacity: 1; } to { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { #cat, #loading.ready #label { animation: none; } }
+</style>
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+</head>
+<body>
+<canvas id="canvas">Your browser does not support the canvas tag.</canvas>
+<div id="loading">
+	<img id="cat" src="index.icon.png" alt="">
+	<div id="bar"><div id="fill"></div></div>
+	<div id="label" role="status">LOADING...</div>
+	<div id="credit">webport by sillyprootsoda - wasm.rip</div>
+</div>
+<noscript>Your browser does not support JavaScript.</noscript>
+<script src="index.js"></script>
+<script>
+(async () => {
+	const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":44894764,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+	const loading = document.getElementById('loading');
+	const label = document.getElementById('label');
+	const fill = document.getElementById('fill');
+	const setProgress = (ratio) => {
+		fill.style.width = `${Math.min(ratio, 1) * 100}%`;
+		label.textContent = `LOADING... ${Math.floor(Math.min(ratio, 1) * 100)}%`;
+	};
+	try {
+		const missing = Engine.getMissingFeatures({ threads: false });
+		if (missing.length) {
+			throw new Error(`This browser is missing:\n${missing.join('\n')}`);
+		}
+		// Only defined in the single-file build, where the game data is inside this page.
+		if (window.unpackGame) {
+			await window.unpackGame(setProgress);
+		} else {
+			config.onProgress = (current, total) => total > 0 && setProgress(current / total);
+		}
+		const engine = new Engine(config);
+		const pack = `${config.executable}.pck`;
+		await Promise.all([engine.init(config.executable), engine.preloadFile(pack, pack)]);
+
+		// Browsers block sound until the player interacts, which would desync the title music.
+		setProgress(1);
+		label.textContent = 'CLICK OR PRESS ANY KEY';
+		loading.classList.add('ready');
+		await new Promise((resolve) => {
+			addEventListener('pointerup', resolve, { once: true });
+			addEventListener('keyup', resolve, { once: true });
+		});
+		loading.classList.remove('ready');
+		label.textContent = 'STARTING...';
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		await engine.start({ args: ['--main-pack', pack] });
+		loading.remove();
+	} catch (error) {
+		console.error(error);
+		loading.classList.remove('ready');
+		loading.classList.add('failed');
+		label.textContent = `COULD NOT START\n${error.message || error}`;
+	}
+})();
+</script>
+</body>
+</html>
+
